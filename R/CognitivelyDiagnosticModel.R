@@ -2,9 +2,9 @@
 # library(future.apply)
 # plan(multisession, workers = parallel::detectCores() - 2)
 
-#normalize_tensor <- function(t) {
-#  t / torch_sum(t)
-#}
+normalize_tensor <- function(t) {
+  t / torch_sum(t)
+}
 
 #deviance_loss_T <- function(Phi_I, cpt, ccbias=0) {
 #  Phi_tilde <- Phi_I$add(cpt, alpha=ccbias)

@@ -83,7 +83,7 @@ test_that("Recover CPT Compensatory/PC after Training", {
   dattab <- torch_mul(cpt1,1000)
 
   #  conv <- fit2table(mod0,dattab,log=c("bVec","sVec","cpt"), maxit=100L)
-  conv <- fit2table(mod0,dattab, maxit=100L)
+  conv <- fit2table(mod0,dattab, list(mit=100L))
   if (!conv) warning("Model fitting did not converge")
 
   expect_eqten(mod0$getCPT(),cpt1,tol=3e-3)
@@ -107,7 +107,7 @@ test_that("Recover CPT Center/Normal after training", {
 
 
   #conv <- fit2table(mod0,dattab,log=c("bVec","sVec","cpt"),maxit=200L)
-  conv <- fit2table(mod0,dattab,maxit=200L)
+  conv <- fit2table(mod0,dattab,list(mit=200L))
   if (!conv) warning("Model fitting did not converge")
 
   mod0Ser <- writeCPT(mod0)
@@ -129,7 +129,7 @@ test_that("Recover CPT after Training, saving to .json File", {
 
 
   #conv <- fit2table(mod0,dattab,log=c("bVec","sVec","cpt"),maxit=200L)
-  conv <- fit2table(mod0,dattab,maxit=200L)
+  conv <- fit2table(mod0,dattab,list(mit=200L))
   if (!conv) warning("Model fitting did not converge")
 
   mod0Ser <- writeCPT(mod0)
