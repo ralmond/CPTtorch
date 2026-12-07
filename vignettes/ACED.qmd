@@ -65,7 +65,7 @@ profFactors <- lapply(1:nrow(FullACED.omega),\(prof) {
   cpt
 })
 names(profFactors) <- canonicalOrder
-FACTORS <- profFactors
+FACTORS <- names(profFactors)
 ```
 
 Build up an omega matrix
@@ -88,7 +88,7 @@ We need to use `task2em` to decode which EM goes with which task.
 ```{r}
 evidenceModels <- lapply(1:nrow(FullACED.task2em), \(itask) {
   task <- FullACED.task2em$Task[itask]
-  print(task)
+  #print(task)
   iem <- match(FullACED.task2em$EM[itask],FullACED.QQ$Model)
   parents <- canonicalOrder[sapply(FullACED.QQ[iem,canonicalOrder],
                                   isTRUE)]
@@ -109,7 +109,7 @@ evidenceModels <- lapply(1:nrow(FullACED.task2em), \(itask) {
   
 })
 names(evidenceModels) <- FullACED.task2em$Task
-EMS <- evidenceModels
+EMS <- names(evidenceModels)
 ```
 
 ```{r}
@@ -159,12 +159,13 @@ DATA <- ACED.data
 
 ```{r}
 OPTIONS <- list(
-  maxit=100L,  ## Maximum EM Loops
-  mit=100L,    ## Maximum Inner Mstep
-  stepit=5L,  ## Number of steps between tests
-  tolerance=.0001, ## Stopping criteria for convergence
-  progress=1L, ## Print message every X iterations
-  log=NULL ## list of parameters to log about
+  maxit=100L,      # Maximum EM Loops
+  mit=10L,        # Maximum Inner Mstep
+  stepit=5L,       # Number of steps between tests
+  tolerance=.0001, # Stopping criteria for convergence
+  progress=1L,     # Print message every X iterations
+  log=list("CommonRatio"=c(),"tCommonRatio1a"=c()) 
+                   # list of parameters to log about
 )
 
 ```
@@ -195,20 +196,37 @@ Collections we will use:
 
 * `Dat.`_profvar_ -- proficiency model data
 
+* `Mod.`_childvar_ -- Model JSON
+
+* `Par.`_childvar_ -- Model Parameters
+
 * `lp` -- log posterior
 
+* `Log.`_childvar_ -- logged parameters
+
+* `lp.`_childvar_ -- logged model lps
+
+* `Log.lp` -- logged full model lps.
 
 ## Build Proficiency Model
 
 ```{r}
-prof <- buildProficiencies(FACTORS,TRED)
+prof <- buildProficiencies(profFactors,TRED)
+for (mod in profFactors) {
+  TRED$SETm(paste("Mod",mod$child,sep="."),mod)
+  TRED$SETp(paste("Par",mod$child,sep="."),mod$params())
+}
 ```
 
 ## Generate CPTs for evidence models
 
 
 ```{r}
-lapply(EMS,\(cpt) {TRED$SETCHUNKS(cpt)})
+for (cpt in evidenceModels) {
+  TRED$SETCHUNKS(cpt)
+  TRED$SETm(paste("Mod",cpt$child,sep="."),cpt)
+  TRED$SETp(paste("Par",cpt$child,sep="."),cpt$params())
+}
 ```
 
 ## Setup Clusters
@@ -226,22 +244,66 @@ clusterExport(cl,c("DATA","STATLIST","OMEGA","QQ","FACTORS","EMS","OPTIONS"))
 
 
 ```{r}
+system.time(
 scores <- parLapply(cl,1:nstudents,scoreStats) |>
   purrr::list_rbind()
+) 
 row.names(scores) <- row.names(DATA)
 ```
 
+```{r}
+#| eval: false
+write.csv(scores,"tenscores.csv")
+```
 
 
 
 # EM Algorithm
 
 
+## Run EM
+
 
 ```{r}
+#| eval: false
+system.time(
 EMloop(cl,DATA,EMS,OPTIONS,TRED)
+)
 ```
 
+## Build Posterior Q-matrix.
 
+```{r}
+#| eval: false
+lapply(evidenceModels, \(em) {
+  emm <- FullACED.task2em$EM[match(em$child,FullACED.task2em$Task)]
+  row <- FullACED.QQ[match(emm,FullACED.QQ$Model),,drop=FALSE]
+  row[1,"Model"] <- em$child
+  em$setParams(TRED$GETp(paste("Par",em$child,sep=".")))
+  row[1,paste("A",em$parentNames,sep=".")] <-
+    as.numeric(em$aMat)
+  row[1,"B"] <- as.numeric(em$bMat)
+  row
+}) |> purrr::list_rbind() -> post.QQ
+
+write.csv(post.QQ,"posteriorQQ.csv")
+```
+
+## Build Posterior Omega Matrix
+
+```{r}
+post.omega <- FullACED.omega
+for (fact in profFactors) {
+  row <- match(fact$child,post.omega$Node)
+  fact$setParams(TRED$GETp(paste("Par",fact$child,sep=".")))
+  if (length(fact$parentNames) > 0L) {
+    post.omega[row,paste("A",fact$parentNames,sep=".")] <-
+      as.numeric(fact$aMat)
+  }
+  post.omega[row,"Intercept"] <- as.numeric(fact$bMat)
+  post.omega[row,"R2"] <- sqrt(1-as.numeric(fact$linkScale)^2)
+}
+write.csv(post.omega,"posteriorOmega.csv")
+```
 
 

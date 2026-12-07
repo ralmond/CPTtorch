@@ -1,29 +1,44 @@
+# !diagnostics suppress=TRED, DATA, STATLIST, OMEGA, QQ, EMS, FACTORS, OPTIONS
+globalVariables(c("TRED",     # Wrapped Redis instance
+                  "DATA",     # Response data
+                  "STATLIST", # List of statistics
+                  "OMEGA",    # Omega matrix (logical)
+                  "QQ",       # Q-matrix (logical)
+                  "EMS",      # List of Evidence Models
+                  "FACTORS",  # Proficiency Model factors
+                  "OPTIONS")  # Control and logging hyperparameters
+)
 
 buildProficiencies <- function (factors, tred=TRED) {
-  cpt <- factors[[1]]
-  prof <- cpt$getCPT()$reshape(cpt$fullDims)
-  for (cpt in factors[-1]) {
-    prof <- prof$mul(cpt$getCPT()$reshape(cpt$fullDims))
-  }
-  tred$SETt("CPT.prof",prof)
-  prof
+  with_no_grad({
+    cpt <- factors[[1]]
+    prof <- cpt$getCPT()$reshape(cpt$fullDims)
+    for (cpt in factors[-1]) {
+      prof <- prof$mul(cpt$getCPT()$reshape(cpt$fullDims))
+    }
+    if (!is.null(tred))
+      tred$SETt("CPT.prof",prof)
+    prof
+  })
 }
 
 
 
 scoreOne <- function(isubj,data=DATA,tred=TRED){
-  sm <- tred$GETt("CPT.prof")
-  for (task in names(data)) {
-    if (is.na(data[isubj,task])) next
-    em <- tred$GETt(paste("CPT",task,data[isubj,task],
-                          sep="."))
-    sm <- sm$mul_(em)
-  }
-  sm
+  with_no_grad({
+    sm <- tred$GETt("CPT.prof")
+    for (task in colnames(data)) {
+      if (is.na(data[isubj,task])) next
+      key <- paste("CPT",task,data[isubj,task],sep=".")
+      em <- tred$GETt(key)
+      sm <- sm$mul_(em)
+    }
+    sm
+  })
 }
 
 calcStats <- function(sm,isubj,statlist=STATLIST) {
-  results <- lapply(statlist,\(s) {s$calc(sm)})
+  results <- with_no_grad(lapply(statlist,\(s) {s$calc(sm)}))
   names(results) <- names(statlist)
   as.data.frame(
     lapply(do.call("c",c(list(isubj=isubj),results)),
@@ -39,8 +54,8 @@ scoreStats <- function(isubj,data=DATA,statlist=STATLIST,tred=TRED) {
 expMatProf <- function (sm, omega=OMEGA,tred=TRED) {
   for (fact in rownames(omega)) {
     margin <- which(!omega[fact,])
-    tab <- sm$sum(margin)
-    tred$PUSHt(paste("Dat",fact,sep="."),tab)
+    with_no_grad(tab <- sm$sum(margin))
+    tred$PLUSt(paste("Dat",fact,sep="."),tab)
   }
 }
 
@@ -48,24 +63,28 @@ expMatEvid <- function (sm, isubj, data=DATA, qq=QQ, tred=TRED) {
   for (task in colnames(data)) {
     if (is.na(data[isubj,task])) next
     margin <- which(!qq[task,])
-    tab <- sm$sum(margin)
-    tred$PUSHt(paste("Dat",task,data[isubj,task],sep="."),tab)
+    with_no_grad(tab <- sm$sum(margin))
+    tred$PLUSt(paste("Dat",task,data[isubj,task],sep="."),tab)
   }
 }
 EStepScore <- function(isubj,data=DATA,omega=OMEGA,qq=QQ,tred=TRED) {
   tryCatch({
+    tred$red$reconnect()
     sm <- scoreOne(isubj,data,tred)
     expMatProf(sm,omega,tred)
     expMatEvid(sm,isubj,data,qq,tred)
   },
-  error=function(e) list("Estep Error",conditionMessage(e),
-                         conditionCall(e))
+  error=function(e) list(paste("Estep Error",isubj),
+                         conditionMessage(e),
+                         conditionCall(e),
+                         traceback())
   )
 }
 
 
 MstepEvid <- function (imod,ems=EMS,options=OPTIONS,tred=TRED) {
-  cpt <- ems[[imod]]
+  cpt <- tred$GETm(paste("Mod",ems[[imod]],sep="."))
+  cpt$setParams(tred$GETp(paste("Par",ems[[imod]],sep=".")))
   shp1 <- cpt$shp
   shp1[length(shp1)]<-1
   chunks <- lapply(1:length(cpt$stateNames),\(ichunk) {
@@ -78,16 +97,24 @@ MstepEvid <- function (imod,ems=EMS,options=OPTIONS,tred=TRED) {
     }
     tab <- torch_reshape(tab,shp1)
   })
-  dattab <- torch_cat(chunks,length(shp1))
+  dattab <- with_no_grad(torch_cat(chunks,length(shp1)))
   fit2table(cpt,dattab,options)
   tred$SETCHUNKS(cpt)
-  lp <- cpt$deviance(dattab)
-  tred$PUSHs("lp",as.numeric(lp))
+  params <- with_no_grad(cpt$params())
+  tred$SETp(paste("Par",cpt$child,sep="."),params)
+  lp <- as.numeric(with_no_grad(cpt$deviance(dattab)))
+  tred$PLUSs("lp",lp)
+  if (cpt$child %in% names(options$log)) {
+    tred$PUSHp(paste("Log",cpt$child,sep="."),params)
+    tred$PUSHs(paste("lp",cpt$child,sep="."),lp)
+  }
 }
 
 
 MstepProf <- function(factors=FACTORS,options=OPTIONS,tred=TRED) {
-  factors <- lapply(factors, \(fact) {
+  factors <- lapply(factors, \(factor) {
+    fact <- tred$GETm(paste("Mod",factor,sep="."))
+    fact$setParams(tred$GETp(paste("Par",factor,sep=".")))
     tag <- paste("Dat",fact$child,sep=".")
     tab <- tred$POPt(tag)
     tab1 <- tred$POPt(tag)
@@ -96,8 +123,14 @@ MstepProf <- function(factors=FACTORS,options=OPTIONS,tred=TRED) {
       tab1 <- tred$POPt(tag)
     }
     fit2table(fact,tab,options)
-    lp <- fact$deviance(tab)
-    tred$PUSHs("lp",as.numeric(lp))
+    params <- with_no_grad(fact$params())
+    tred$SETp(paste("Par",fact$child,sep="."),params)
+    lp <- as.numeric(with_no_grad(fact$deviance(tab)))
+    tred$PLUSs("lp",lp)
+    if (fact$child %in% names(options$log)) {
+      tred$PUSHp(paste("Log",fact$child,sep="."),params)
+      tred$PUSHs(paste("lp",fact$child,sep="."),lp)
+    }
     fact
   })
   prof <- buildProficiencies(factors,tred)
@@ -106,13 +139,16 @@ MstepProf <- function(factors=FACTORS,options=OPTIONS,tred=TRED) {
 ### when first arg is zero, does MstepProf, otherwise MstepEvid
 Mstep <- function(imod,ems=EMS,factors=FACTORS,options=OPTIONS,tred=TRED) {
   tryCatch({
+    tred$red$reconnect()
     if (imod == 0)
       MstepProf(factors,options,tred)
     else
       MstepEvid(imod,ems,options,tred)
   },
-  error=function(e) list("Mstep Error",conditionMessage(e),
-                         conditionCall(e))
+  error=function(e) list(paste("Mstep Error ",imod),
+                         conditionMessage(e),
+                         conditionCall(e),
+                         traceback())
   )
 }
 
@@ -139,10 +175,12 @@ EMloop <- function(cl,data=DATA,ems=EMS,options=OPTIONS,tred=TRED) {
   nit <- 0L
   while (nit < maxit) {
     nit <- nit + 1L
-    if ( (nit %% progress) ==0L) cat("Iteration ",nit,"\n")
-    parallel::parLapply(cl,1:nrow(data),EStepScore)
-    parallel::parLapply(cl,0:length(ems),Mstep)
+    if ( (nit %% progress) ==0L)
+      cat("Iteration ",nit," (",lp0,") \n")
+    parallel::clusterApply(cl,1:nrow(data),EStepScore)
+    parallel::clusterApply(cl,0:length(ems),Mstep)
     lp <- calcLP(tred)
+    tred$PUSHs("Log.lp",lp)
     if (abs(lp-lp0)<tolerance) break
     lp0 <- lp
   }

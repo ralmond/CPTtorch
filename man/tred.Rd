@@ -14,7 +14,7 @@
 \section{Objects from the Class}{A virtual Class: No objects may be created from it.}
 \section{Slots}{
   \describe{
-    \item{\code{red}:}{A handle for the Redis instance, see \code{\link[redux]{hiredis}}
+    \item{\code{red}:}{A handle for the Redis instance, see \code{\link[redux]{hiredis}}.}
     \item{\code{device}:}{Should retreived tensors be generated on cpu or gpu.}
   }
 }
@@ -39,6 +39,10 @@ Class \code{R6class}, directly.
       onto the list at \var{name}.}
     \item{\code{$PUSHs}}{\code{(\var{name},\var{val})}.  Pushes the value \var{val}
       onto the list at \var{name}.}
+    \item{\code{$PLUSt}}{\code{(\var{name},\var{tab})}.  Adds the tensor \var{tab}
+      onto the sum at \var{name}.}
+    \item{\code{$PLUSs}}{\code{(\var{name},\var{val})}.  Adds the value \var{val}
+      onto the sum at \var{name}.}
     \item{\code{$SETt}}{\code{(\var{name},\var{tensor})}.  Sets the value of
       \var{name} to \var{tensor}.}
     \item{\code{$SETs}}{\code{(\var{name},\var{val})}.  Sets the value of

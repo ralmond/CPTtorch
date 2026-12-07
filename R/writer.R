@@ -3,10 +3,12 @@ writeCPT <- function(cpt) {
     classname="CPT_Model",
     parents=lapply(cpt$parentVals,as.list),
     stateNames=cpt$stateNames,
+    child=cpt$child,
     QQ=cpt$QQ,
     guess=cpt$link$guess,
     slip=cpt$link$slip,
     high2low=cpt$high2low,
+    fullDims=cpt$fullDims,
     link=list(
       classname=class(cpt$link)[[1]],
       sVec=NULL
@@ -48,6 +50,8 @@ readCPT <- function (serial,device=CPTtorch_device()) {
                        jlist$parentNames,unlist(jlist$stateNames),jlist$QQ,
                        jlist$guess[[1]],jlist$slip[[1]],jlist$high2low[[1]],
                        device=device)
+  cpt$child <- as.character(jlist$child)
+  cpt$fullDims <- as.numeric(jlist$fullDims)
   jlist$rule$aMat <- unlist(jlist$rule$aMat)
   if (!is.null(jlist$rule$aMat)) {
     cpt$rule$aMat <- torch_load(jsonlite::base64_dec(jlist$rule$aMat),

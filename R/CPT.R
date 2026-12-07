@@ -80,6 +80,19 @@ CPT_Model <- nn_module(
       sP=self$link$slipP)
       plist[!sapply(plist,is.null)]
     },
+    setParams = function(plist) {
+      if (!is.null(plist$aVec))
+        self$rule$aVec <- nn_parameter(as_torch_tensor(plist$aVec,self$device))
+      if (!is.null(plist$bVec))
+        self$rule$bVec <- nn_parameter(as_torch_tensor(plist$bVec,self$device))
+      if (!is.null(plist$sVec))
+        self$link$sVec <- nn_parameter(as_torch_tensor(plist$sVec,self$device))
+      if (!is.null(plist$gP))
+        self$link$guessP <- nn_parameter(as_torch_tensor(plist$gP,self$device))
+      if (!is.null(plist$sP))
+        self$link$slipP <- nn_parameter(as_torch_tensor(plist$sP,self$device))
+      self
+    },
     AIC = function(datatab) {
       as_array(self$deviance(datatab)) + 2*self$numparams()
     },
@@ -163,8 +176,11 @@ CPT_Model <- nn_module(
     getChunks=function() {
       if (is.null(private$chunks)) {
         fullDims <- self$fullDims
-        private$chunks <- self$getCPT()$reshape(self$fullDims)$
+        chunks <- self$getCPT()$reshape(fullDims)$
           chunk(fullDims[length(fullDims)],length(fullDims))
+        private$chunks <- lapply(chunks,\(chunk) {
+          chunk$reshape(fullDims[-length(fullDims)])
+        })
       }
       private$chunks
     },
@@ -292,7 +308,7 @@ CPT_Model <- nn_module(
 fit2table<- function(model,dattab,
                      options=list(
                        mit=100L,tolerance=.0001,
-                       stepit=1L,log=NULL)) {
+                       stepit=1L,plog=NULL)) {
   ## Decode Options
   mit <- options$mit
   if (!is.numeric(mit)) mit <- 100L
@@ -300,7 +316,7 @@ fit2table<- function(model,dattab,
   if (!is.numeric(stepit)) stepit <- 1L
   tolerance <- options$tolerance
   if (!is.numeric(tolerance)) tolerance <- .0001
-  log <- options$log
+  log <- options$plog[[model$child]]
 
   rit <- 0L
   model$buildOptimizer()
