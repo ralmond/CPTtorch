@@ -33,7 +33,7 @@ scoreOne <- function(isubj,data=DATA,tred=TRED){
       em <- tred$GETt(key)
       sm <- sm$mul_(em)
     }
-    sm
+    sm$div_(torch_sum(sm))
   })
 }
 
@@ -69,6 +69,7 @@ expMatEvid <- function (sm, isubj, data=DATA, qq=QQ, tred=TRED) {
 }
 EStepScore <- function(isubj,data=DATA,omega=OMEGA,qq=QQ,tred=TRED) {
   tryCatch({
+    gc()
     tred$red$reconnect()
     sm <- scoreOne(isubj,data,tred)
     expMatProf(sm,omega,tred)
@@ -144,6 +145,7 @@ Mstep <- function(imod,ems=EMS,factors=FACTORS,options=OPTIONS,tred=TRED) {
       MstepProf(factors,options,tred)
     else
       MstepEvid(imod,ems,options,tred)
+    NULL
   },
   error=function(e) list(paste("Mstep Error ",imod),
                          conditionMessage(e),
@@ -177,8 +179,14 @@ EMloop <- function(cl,data=DATA,ems=EMS,options=OPTIONS,tred=TRED) {
     nit <- nit + 1L
     if ( (nit %% progress) ==0L)
       cat("Iteration ",nit," (",lp0,") \n")
-    parallel::clusterApply(cl,1:nrow(data),EStepScore)
-    parallel::clusterApply(cl,0:length(ems),Mstep)
+    res <- parallel::clusterApply(cl,1:nrow(data),EStepScore)
+    if (any(sapply(res,\(r) !is.null(r)))) {
+      print(res[sapply(res,\(r) !is.null(r))])
+    }
+    res <- parallel::clusterApply(cl,0:length(ems),Mstep)
+    if (any(sapply(res,\(r) !is.null(r)))) {
+      print(res[sapply(res,\(r) !is.null(r))])
+    }
     lp <- calcLP(tred)
     tred$PUSHs("Log.lp",lp)
     if (abs(lp-lp0)<tolerance) break

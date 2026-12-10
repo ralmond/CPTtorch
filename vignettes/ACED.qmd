@@ -240,7 +240,7 @@ clusterCall(cl,\(){TRED <<- tred$new(rurl)})
 clusterExport(cl,c("DATA","STATLIST","OMEGA","QQ","FACTORS","EMS","OPTIONS"))
 ```
 
-# Scoring
+## Scoring
 
 
 ```{r}
@@ -254,6 +254,7 @@ row.names(scores) <- row.names(DATA)
 ```{r}
 #| eval: false
 write.csv(scores,"tenscores.csv")
+scores
 ```
 
 
@@ -286,7 +287,7 @@ lapply(evidenceModels, \(em) {
   row
 }) |> purrr::list_rbind() -> post.QQ
 
-write.csv(post.QQ,"posteriorQQ.csv")
+write.csv(post.QQ,"tenQQ.csv")
 ```
 
 ## Build Posterior Omega Matrix
@@ -303,7 +304,7 @@ for (fact in profFactors) {
   post.omega[row,"Intercept"] <- as.numeric(fact$bMat)
   post.omega[row,"R2"] <- sqrt(1-as.numeric(fact$linkScale)^2)
 }
-write.csv(post.omega,"posteriorOmega.csv")
+write.csv(post.omega,"tenOmega.csv")
 ```
 
 
