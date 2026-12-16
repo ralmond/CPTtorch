@@ -124,8 +124,12 @@ CombinationRule <- torch::nn_module(
       }
     },
     getETframe = function () {
-      data.frame(cartesian_prod(self$pNames),
-                 et=as_array(self$et))
+      if (length(self$pNames)==0L) {
+        data.frame(et=as.array(self$et))
+      } else {
+        data.frame(cartesian_prod(self$pNames),
+                   et=as_array(self$et))
+      }
     },
     private=list(
         atype=PType("real",c(K,J)),

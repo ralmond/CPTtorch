@@ -105,21 +105,28 @@ CPT_Model <- nn_module(
     },
     getCPTframe = function () {
       if (is.null(private$cpt)) self$forward()
-      frame <- data.frame(cartesian_prod(self$parentStates),
-                          as_array(private$cpt))
-      if (is.character(self$parentNames))
-        names(frame) <- c(self$parentNames,self$stateNames)
-      else
-        names(frame) <- c(names(self$parentNames),self$stateNames)
+      if (length(self$parentNames)==0L) {
+        frame <- data.frame(as_array(private$cpt))
+        names(frame) <- self$statenames
+      } else {
+        frame <- data.frame(cartesian_prod(self$parentStates),
+                            as_array(private$cpt))
+        if (is.character(self$parentNames))
+          names(frame) <- c(self$parentNames,self$stateNames)
+        else
+          names(frame) <- c(names(self$parentNames),self$stateNames)
+      }
       frame
     },
     getETframe = function () {
       if (is.null(self$rule)) return(NULL)
       frame <- self$rule$getETframe()
-      if (is.character(self$parentNames))
-        names(frame) <- c(self$parentNames,self$stateNames[1L:self$link$etWidth()])
-      else
-        names(frame) <- c(names(self$parentNames),self$stateNames[1L:self$link$etWidth()])
+      if (length(self$parentNames)!=0L) {
+        if (is.character(self$parentNames))
+          names(frame) <- c(self$parentNames,self$stateNames[1L:self$link$etWidth()])
+        else
+          names(frame) <- c(names(self$parentNames),self$stateNames[1L:self$link$etWidth()])
+      }
       frame
     },
     deviance=function(dattab) {

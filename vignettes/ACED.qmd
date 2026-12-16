@@ -49,9 +49,9 @@ profFactors <- lapply(1:nrow(FullACED.omega),\(prof) {
   tvals <- rep(list(profStates),length(parents))
   if (length(tvals) > 0L) {
     names(tvals) <- parents
-    cpt <- CPT_Model$new("CompensatoryGR","Normal",tvals,profStates)
+    cpt <- CPT_Model$new("CompensatoryGR","Normal",tvals,profStates,high2low=TRUE)
   } else {
-    cpt <- CPT_Model$new("Center","Normal",tvals,profStates)
+    cpt <- CPT_Model$new("Center","Normal",tvals,profStates,high2low=TRUE)
   }
   cpt$child <- child
   if (length(parents) > 0L) {
@@ -59,9 +59,11 @@ profFactors <- lapply(1:nrow(FullACED.omega),\(prof) {
   }
   cpt$bMat <- torch_tensor(matrix(FullACED.omega$Intercept[prof],1,1),
                            device=CPTtorch_device())
-  cpt$linkScale <- torch_tensor(sqrt(1-FullACED.omega$R2[prof]^2),
+  cpt$linkScale <- torch_tensor(sqrt(1-FullACED.omega$R2[prof]),
                                 device=CPTtorch_device())
   cpt$setProfOrder(canonicalOrder)
+  print(cpt$getETframe())
+  print(cpt$getCPTframe())
   cpt
 })
 names(profFactors) <- canonicalOrder
@@ -94,7 +96,7 @@ evidenceModels <- lapply(1:nrow(FullACED.task2em), \(itask) {
                                   isTRUE)]
   tvals <- rep(list(profStates),length(parents))
   if (length(tvals) > 0L) names(tvals) <- parents
-  cpt <- CPT_Model$new("CompensatoryGR","GradedResponse",tvals,obsStates)
+  cpt <- CPT_Model$new("CompensatoryGR","GradedResponse",tvals,obsStates,high2low=TRUE)
   cpt$child <- task
   if (length(parents) > 0L) {
     aa <- matrix(as.numeric(FullACED.QQ[iem,paste0("A.",parents)]),nrow=1)
@@ -240,7 +242,7 @@ clusterCall(cl,\(){TRED <<- tred$new(rurl)})
 clusterExport(cl,c("DATA","STATLIST","OMEGA","QQ","FACTORS","EMS","OPTIONS"))
 ```
 
-## Scoring
+# Scoring
 
 
 ```{r}
@@ -257,7 +259,116 @@ write.csv(scores,"tenscores.csv")
 scores
 ```
 
+## Score Common Ratio only
 
+```{r}
+critems <- grep("CommonRatio",colnames(ACED.data))
+DATA <- ACED.data[,critems]
+clusterExport(cl,"DATA")
+crscores <- parLapply(cl,1:nstudents,scoreStats) |>
+  purrr::list_rbind()
+write.csv(crscores,"tencrscores.csv")
+```
+
+## Score Examples items only
+
+```{r}
+egitems <- grep("tExamples",colnames(ACED.data))
+DATA <- ACED.data[,egitems]
+clusterExport(cl,"DATA")
+egscores <- parLapply(cl,1:nstudents,scoreStats) |>
+  purrr::list_rbind()
+write.csv(egscores,"tenegscores.csv")
+```
+
+## Score Explicit items only
+
+```{r}
+exitems <- grep("tExplicit",colnames(ACED.data))
+DATA <- ACED.data[,exitems]
+clusterExport(cl,"DATA")
+exscores <- parLapply(cl,1:nstudents,scoreStats) |>
+  purrr::list_rbind()
+write.csv(exscores,"tenexscores.csv")
+```
+
+## Score Extend items only
+
+```{r}
+extitems <- grep("tExtend",colnames(ACED.data))
+DATA <- ACED.data[,extitems]
+clusterExport(cl,"DATA")
+extscores <- parLapply(cl,1:nstudents,scoreStats) |>
+  purrr::list_rbind()
+write.csv(extscores,"tenextscores.csv")
+```
+
+
+## Score Modelitems only
+
+```{r}
+moditems <- grep("tModel",colnames(ACED.data))
+DATA <- ACED.data[,moditems]
+clusterExport(cl,"DATA")
+modscores <- parLapply(cl,1:nstudents,scoreStats) |>
+  purrr::list_rbind()
+write.csv(modscores,"tenmodscores.csv")
+```
+
+## Score Recursive items only
+
+```{r}
+recitems <- grep("tRecur",colnames(ACED.data))
+DATA <- ACED.data[,recitems]
+clusterExport(cl,"DATA")
+recscores <- parLapply(cl,1:nstudents,scoreStats) |>
+  purrr::list_rbind()
+write.csv(recscores,"tenegscores.csv")
+```
+
+## Score Solve Geometric Problems items only
+
+```{r}
+sgpitems <- grep("tSolve",colnames(ACED.data))
+DATA <- ACED.data[,sgpitems]
+clusterExport(cl,"DATA")
+sgpscores <- parLapply(cl,1:nstudents,scoreStats) |>
+  purrr::list_rbind()
+write.csv(sgpscores,"tensgpscores.csv")
+```
+
+## Score Table items only
+
+```{r}
+tabitems <- grep("tTable",colnames(ACED.data))
+DATA <- ACED.data[,tabitems]
+clusterExport(cl,"DATA")
+tabscores <- parLapply(cl,1:nstudents,scoreStats) |>
+  purrr::list_rbind()
+write.csv(tabscores,"tentabscores.csv")
+```
+
+## Score Verbal items only
+
+```{r}
+vbitems <- grep("tVerbal",colnames(ACED.data))
+DATA <- ACED.data[,vbitems]
+clusterExport(cl,"DATA")
+vbscores <- parLapply(cl,1:nstudents,scoreStats) |>
+  purrr::list_rbind()
+write.csv(vbscores,"tenvbscores.csv")
+```
+
+## Score Visual items only
+
+```{r}
+visitems <- grep("tVisual",colnames(ACED.data))
+DATA <- ACED.data[,visitems]
+clusterExport(cl,"DATA")
+visscores <- parLapply(cl,1:nstudents,scoreStats) |>
+  purrr::list_rbind()
+write.csv(visscores,"tenvisscores.csv")
+```
 
 # EM Algorithm
 
